@@ -250,6 +250,7 @@ def main(mode):
             cancelled = ctl(context, "status", proposal_id)
             if cancelled.get("status") != "1" or cancelled.get("acked") != "false":
                 raise RuntimeError("on-chain proposal was not cancelled without Ack")
+            say("  온체인 상태: CANCELLED · ack=false")
             say("[5] 공격자의 업그레이드 실행 재시도")
             attempted = subprocess.run([str(GFCTL), "execute", *context["base"],
                                         context["payer"], str(proposal_id)], cwd=ROOT,

@@ -1,6 +1,9 @@
 *
 !/.gitignore
 !/README.md
+!/upgrade_view.sh
+!/upgrade_attack.sh
+!/demo-upgrade-devnet.py
 !/withdraw_cap_attack.sh
 !/fee_attack.sh
 !/view.sh

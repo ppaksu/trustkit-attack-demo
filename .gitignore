@@ -1,5 +1,7 @@
 *
 !/.gitignore
 !/README.md
-!/attack-defi-devnet.sh
+!/withdraw_cap_attack.sh
+!/view.sh
+!/admin.sh
 !/demo-defi-devnet.py

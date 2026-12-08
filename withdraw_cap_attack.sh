@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# DeFi admin attack demo: before state -> unapproved proposal -> cancel -> Discord -> unchanged state.
+# Withdrawal-cap attack demo: unapproved proposal -> cancel -> Discord -> unchanged state.
 set -euo pipefail
 umask 077
 DEMO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

@@ -74,10 +74,11 @@ def command(args, *, env=None, timeout=90):
     return completed.stdout
 
 
-def cli(*args):
+def cli(*args, operator_keys=True):
     env = os.environ.copy()
     env["GF_CONFIG_CONTEXT"] = str(FIXTURE / ".gf-config.json")
-    env.update(operator_environment())
+    if operator_keys:
+        env.update(operator_environment())
     return command([str(CLI), "config", *map(str, args)], env=env)
 
 
@@ -93,7 +94,7 @@ def fields(output):
 
 
 def state():
-    current = fields(cli("state"))
+    current = fields(cli("state", operator_keys=False))
     context = json.loads((FIXTURE / ".gf-config.json").read_text())
     state_address = context["state"]
     info = rpc("getAccountInfo", [state_address,
@@ -193,8 +194,20 @@ def ensure_fixture():
 
 
 def main(mode):
-    if mode not in ("attack", "normal"):
-        raise RuntimeError("usage: demo-defi-devnet.py attack|normal")
+    if mode not in ("attack", "normal", "view"):
+        raise RuntimeError("usage: demo-defi-devnet.py attack|normal|view")
+    if mode == "view":
+        if not CLI.is_file() or not (FIXTURE / ".gf-config.json").is_file():
+            raise RuntimeError("missing built CLI or private Devnet fixture")
+        if rpc("getGenesisHash") != GENESIS:
+            raise RuntimeError("RPC is not Solana Devnet")
+        context = json.loads((FIXTURE / ".gf-config.json").read_text())
+        if context.get("rpc") != RPC:
+            raise RuntimeError("fixture RPC does not match Devnet")
+        say("TRUSTKIT  |  SOLANA DEVNET  |  READ-ONLY STATE")
+        say(f"가드 프로그램: {context['guard']}")
+        show_state("현재 온체인 운영 설정", state())
+        return
     if mode == "attack":
         if not os.environ.get("GUARDIAN_DISCORD_WEBHOOK_URL"):
             raise RuntimeError("Discord webhook missing in private .env")

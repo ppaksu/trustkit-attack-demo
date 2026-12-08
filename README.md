@@ -40,6 +40,6 @@ The wrappers default to sibling local checkouts (`guardian-kit`, `guardian-kit-d
 ./fee_view.sh
 ```
 
-The attack scripts read `GUARDIAN_DEMO_ENV_FILE` (default: sibling `guardian-feed/.env`) for `GUARDIAN_DISCORD_WEBHOOK_URL` and `LLM_API_KEY` (or `OPENROUTER_API_KEY`). View and admin scripts do not need that file. Never commit the file or fixtures. Successful attack runs print the before/after setting and cancelled proposal ID and save a private `report.json`. The initial Discord alert is required; the LLM follow-up is a separate, best-effort step. Normal operations wait for their on-chain timelocks, so they can take several minutes.
+The attack scripts read `GUARDIAN_DEMO_ENV_FILE` (default: sibling `guardian-feed/.env`) for `GUARDIAN_DISCORD_WEBHOOK_URL` and `LLM_API_KEY` (or `OPENROUTER_API_KEY`). View and admin scripts do not need that file. Never commit the file or fixtures. Successful attack runs print the before/after setting and cancelled proposal ID and save a private `report.json`. All three attack runners require the initial Discord alert. The upgrade and withdrawal-cap runners also require a validated LLM follow-up; the fee runner reports LLM failure separately without treating a confirmed on-chain defense as failed. Normal operations wait for their on-chain timelocks, so they can take several minutes.
 
 The presentation's Devnet example used guard `MbGawDg95S17iri2UF97DgvqEJA4bFYvuWRjKMxZPZK` and state account `E57n8bNc6fRfBPrCeAPK5XRpMLVZ924AdApB3a9b4Z1Z`. These are public addresses, not reusable credentials.

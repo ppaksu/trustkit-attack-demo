@@ -13,7 +13,6 @@ The upgrade demo reads the program's code hash and last deployment slot, propose
 - `admin.sh`: two-operator approved change, timelock wait, and successful execution
 - `fee_view.sh`: read-only view of the controlled Token-2022 mint's current and upcoming transfer fee
 - `fee_attack.sh`: unapproved 90% transfer-fee change, guardian cancellation, Discord alerts, and unchanged-mint check
-- `fee_admin.sh`: approved low transfer-fee change after the timelock
 - `demo-upgrade-devnet.py`, `demo-defi-devnet.py`, `demo-fee-devnet.py`, `fee_chain.py`: scenario runners and read-only Devnet helpers
 
 Attack entry points use the `<scenario>_attack.sh` naming pattern. Upgrade and withdrawal-cap scenarios use the same controlled example program, but guard different authorities. The fee scenario uses a separate controlled Token-2022 mint.
@@ -38,10 +37,9 @@ The wrappers default to sibling local checkouts (`guardian-kit`, `guardian-kit-d
 ./fee_view.sh
 ./fee_attack.sh
 ./fee_view.sh
-./fee_admin.sh
 ./fee_view.sh
 ```
 
-The attack scripts read `GUARDIAN_DEMO_ENV_FILE` (default: sibling `guardian-feed/.env`) for `GUARDIAN_DISCORD_WEBHOOK_URL` and `LLM_API_KEY` (or `OPENROUTER_API_KEY`). View and admin scripts do not need that file. Never commit the file or fixtures. Successful attack runs print the before/after setting and cancelled proposal ID, save a private `report.json`, and check that both Discord notifications were delivered. Normal operations wait for their on-chain timelocks, so they can take several minutes.
+The attack scripts read `GUARDIAN_DEMO_ENV_FILE` (default: sibling `guardian-feed/.env`) for `GUARDIAN_DISCORD_WEBHOOK_URL` and `LLM_API_KEY` (or `OPENROUTER_API_KEY`). View and admin scripts do not need that file. Never commit the file or fixtures. Successful attack runs print the before/after setting and cancelled proposal ID and save a private `report.json`. The initial Discord alert is required; the LLM follow-up is a separate, best-effort step. Normal operations wait for their on-chain timelocks, so they can take several minutes.
 
 The presentation's Devnet example used guard `MbGawDg95S17iri2UF97DgvqEJA4bFYvuWRjKMxZPZK` and state account `E57n8bNc6fRfBPrCeAPK5XRpMLVZ924AdApB3a9b4Z1Z`. These are public addresses, not reusable credentials.

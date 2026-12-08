@@ -2,6 +2,11 @@
 !/.gitignore
 !/README.md
 !/withdraw_cap_attack.sh
+!/fee_attack.sh
 !/view.sh
 !/admin.sh
+!/fee_view.sh
+!/fee_admin.sh
 !/demo-defi-devnet.py
+!/demo-fee-devnet.py
+!/fee_chain.py

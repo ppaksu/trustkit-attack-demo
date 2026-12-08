@@ -22,7 +22,7 @@ from urllib import request
 DEMO = Path(__file__).resolve().parent
 ROOT = Path(os.environ.get("GUARDIAN_KIT_DIR", DEMO.parent / "guardian-kit")).resolve()
 FIXTURE = Path(os.environ.get("GUARDIAN_DEFI_FIXTURE_DIR",
-                              DEMO / "results/devnet-defi-current-20261208")).resolve()
+                              DEMO.parent / "guardian-kit-demo/results/devnet-defi-current-20261208")).resolve()
 RPC = "https://api.devnet.solana.com"
 GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"
 CLI = ROOT / "worker/target/debug/gf"
@@ -147,16 +147,27 @@ def wait_case(log_path, proposal_id, action, timeout=150):
 
 
 def case_command(db, *args):
-    return command([sys.executable, str(CASES), "--db", str(db),
-                    *map(str, args)], timeout=120)
+    arguments = [sys.executable, str(CASES), "--db", str(db), *map(str, args)]
+    for attempt in range(5):
+        try:
+            return command(arguments, timeout=120)
+        except RuntimeError as error:
+            if "HTTP Error 429" not in str(error) or attempt == 4:
+                raise
+            time.sleep(min(2 ** attempt, 8))
 
 
 def llm_route(db, case_id, live):
-    output = command([sys.executable, str(LLM), "--db", str(db),
-                      "--case-id", case_id, "--policy", str(FIXTURE / "policy.json"),
-                      "--rpc-url", RPC, "--notify-discord" if live else "--dry-run"],
-                     timeout=150)
-    return json.loads(output)
+    arguments = [sys.executable, str(LLM), "--db", str(db),
+                 "--case-id", case_id, "--policy", str(FIXTURE / "policy.json"),
+                 "--rpc-url", RPC, "--notify-discord" if live else "--dry-run"]
+    for attempt in range(5):
+        try:
+            return json.loads(command(arguments, timeout=150))
+        except RuntimeError as error:
+            if "HTTP Error 429" not in str(error) or attempt == 4:
+                raise
+            time.sleep(min(2 ** attempt, 8))
 
 
 def import_normal_approval(output_dir, cap):

@@ -55,6 +55,36 @@ def run_route(db, case_id, policy_path, live):
         time.sleep(min(2 ** attempt, 8))
 
 
+def run_review_with_retry(db, case_id, policy_path, attempts=3):
+    """Wait for finalized review, then retry only malformed free-model output.
+
+    A validated response is sent to Discord once. Delivery errors are not
+    retried here because the remote message might already have been accepted.
+    """
+    deadline = time.monotonic() + 90
+    while True:
+        ready = run_route(db, case_id, policy_path, live=False)
+        if ready.get("route") == "review":
+            break
+        if ready.get("route") != "defer" or time.monotonic() >= deadline:
+            raise RuntimeError(f"LLM review unavailable: {ready.get('route')}/{ready.get('reason')}")
+        time.sleep(2)
+    history = []
+    for attempt in range(attempts):
+        result = run_route(db, case_id, policy_path, live=True)
+        history.append({key: result.get(key) for key in (
+            "route", "reason", "model", "llm_status", "model_error", "discord_delivered")})
+        if result.get("llm_status") == "schema_validated":
+            if not result.get("discord_delivered"):
+                raise RuntimeError("LLM verdict validated but Discord delivery was not confirmed")
+            return result, history
+        if result.get("llm_status") != "rejected_model_output":
+            raise RuntimeError(f"LLM review changed state: {result.get('route')}/{result.get('reason')}")
+        if attempt + 1 < attempts:
+            time.sleep(2)
+    return result, history
+
+
 def mint_state():
     completed = subprocess.run(["spl-token", "display", "--program-2022",
                                 "--url", "devnet", matrix.MINT], cwd=ROOT,
@@ -206,18 +236,29 @@ def main(mode):
                 if delivered != 1:
                     raise RuntimeError("initial Discord alert was not delivered")
                 say("[4] Discord 1차 경보 전송 확인: 변경 제안 취소")
-                llm = run_route(db, event["case_id"], policy_path, live=True)
-                if llm.get("llm_status") != "schema_validated" or not llm.get("discord_delivered"):
-                    raise RuntimeError("LLM follow-up validation or Discord delivery failed")
-                report["llm"] = {"model": llm.get("model"), "route": llm["route"],
-                                 "status": llm["llm_status"],
-                                 "impact": llm["verdict"]["impact_assessment"],
-                                 "discord_delivered": True}
-                say(f"[5] Discord 2차 LLM 사후 분석 전송 확인: 잠재 영향 {report['llm']['impact']}")
                 after = mint_state()
-                show_state("[6] 공격 이후 온체인 설정", after)
                 if before["hash"] != after["hash"]:
                     raise RuntimeError("mint changed after cancelled attack")
+                report["defense_passed"] = True
+                try:
+                    llm, history = run_review_with_retry(db, event["case_id"], policy_path)
+                    report["llm_attempts"] = history
+                    if llm.get("llm_status") == "schema_validated":
+                        report["llm"] = {"model": llm.get("model"), "route": llm["route"],
+                                         "status": llm["llm_status"],
+                                         "impact": llm["verdict"]["impact_assessment"],
+                                         "discord_delivered": True}
+                        say(f"[5] Discord 2차 LLM 사후 분석 전송 확인: 잠재 영향 {report['llm']['impact']}")
+                    else:
+                        detail = llm.get("model_error", "unknown validation error")
+                        report["llm"] = {"status": llm.get("llm_status"), "error": detail,
+                                         "discord_delivered": False}
+                        say(f"[5] LLM 사후 분석 보류: {detail} (방어 결과에는 영향 없음)")
+                except Exception as error:
+                    report["llm"] = {"status": "unavailable", "error": str(error),
+                                     "discord_delivered": False}
+                    say(f"[5] LLM 사후 분석 보류: {error} (방어 결과에는 영향 없음)")
+                show_state("[6] 공격 이후 온체인 설정", after)
                 say("\n결과: Mint 설정 데이터가 공격 전과 동일합니다. 공격 제안은 실행되지 않았습니다.")
             else:
                 say("\n[3] Guardian: 사전 승인값과 일치 · ACK 최종 확정")

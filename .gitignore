@@ -12,3 +12,5 @@
 !/demo-defi-devnet.py
 !/demo-fee-devnet.py
 !/fee_chain.py
+!/demo_alerts.py
+!/test_demo_alerts.py

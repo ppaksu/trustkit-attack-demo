@@ -7,12 +7,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import sqlite3
 import ssl
 import subprocess
 import sys
 import time
 from urllib import request
+
+from demo_alerts import try_llm_followup, wait_for_initial_alert
 
 
 DEMO = Path(__file__).resolve().parent
@@ -267,33 +268,30 @@ def main(mode):
             report["execute_rejected"] = True
             report["guard_passed"] = True
             for args in (("sync", "--log", log_path, "--rpc-url", RPC),
-                         ("reinspect", "--rpc-url", RPC, "--once"),
-                         ("deliver", "--discord", "--once")):
+                         ("reinspect", "--rpc-url", RPC, "--once")):
                 command([sys.executable, CASES, "--db", db, *args], timeout=150)
-            with sqlite3.connect(db) as connection:
-                delivered = connection.execute(
-                    "SELECT COUNT(*) FROM discord_alert_delivery WHERE delivered_unix_ns IS NOT NULL").fetchone()[0]
-            if delivered != 1:
-                raise RuntimeError("initial Discord alert was not delivered")
+            wait_for_initial_alert(
+                db, GENESIS, event["case_id"], event["evidence"]["signature"],
+                lambda: command([sys.executable, CASES, "--db", db,
+                                 "deliver", "--discord", "--once"], timeout=150),
+            )
             say("[7] Discord 1차 방어 알림 전송")
-            deadline = time.monotonic() + 120
-            while True:
-                dry = json.loads(command([sys.executable, LLM, "--db", db,
-                                         "--case-id", event["case_id"], "--policy", context["policy"],
-                                         "--rpc-url", RPC, "--dry-run"], timeout=150))
-                if dry.get("route") == "review":
-                    break
-                if time.monotonic() >= deadline:
-                    raise RuntimeError(f"LLM follow-up never reached finalized review: {dry.get('reason')}")
-                time.sleep(2)
-            routed = json.loads(command([sys.executable, LLM, "--db", db,
-                                         "--case-id", event["case_id"], "--policy", context["policy"],
-                                         "--rpc-url", RPC, "--notify-discord"], timeout=180))
-            if routed.get("llm_status") != "schema_validated" or not routed.get("discord_delivered"):
-                raise RuntimeError(f"LLM follow-up or Discord delivery failed: "
-                                   f"{routed.get('route')}/{routed.get('reason')}/{routed.get('llm_status')}")
-            report["llm"] = {"status": routed["llm_status"], "discord_delivered": True}
-            say("[8] Discord 2차 LLM 사후 분석 전송")
+            def llm_route(flag):
+                return json.loads(command([sys.executable, LLM, "--db", db,
+                                           "--case-id", event["case_id"],
+                                           "--policy", context["policy"],
+                                           "--rpc-url", RPC, flag], timeout=180))
+
+            followup = try_llm_followup(
+                lambda: llm_route("--dry-run"),
+                lambda: llm_route("--notify-discord"),
+            )
+            report["llm"] = {"status": followup["status"],
+                             "discord_delivered": followup["status"] == "delivered"}
+            if followup["status"] == "delivered":
+                say("[8] Discord 2차 LLM 사후 분석 전송")
+            else:
+                say("[8] LLM 사후 분석 보류 · 온체인 방어 결과에는 영향 없음")
             report["passed"] = True
             say("\n결과: 미승인 업그레이드가 취소됐고, 프로그램 코드가 그대로입니다.")
     finally:

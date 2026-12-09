@@ -9,7 +9,6 @@ import json
 import os
 from pathlib import Path
 import re
-import sqlite3
 import subprocess
 import sys
 import time
@@ -21,6 +20,7 @@ ROOT = Path(os.environ.get("GUARDIAN_KIT_DIR", DEMO.parent / "guardian-kit")).re
 FIXTURE = Path(os.environ.get("GUARDIAN_DEMO_FIXTURE_DIR",
                               DEMO.parent / "guardian-feed/results/devnet-current-20261206")).resolve()
 import fee_chain as matrix
+from demo_alerts import wait_for_initial_alert
 CASES = ROOT / "scripts/guardian-cases.py"
 LLM = ROOT / "scripts/guardian-llm-route.py"
 
@@ -229,12 +229,11 @@ def main(mode):
                     raise RuntimeError("attack cancellation not finalized")
                 run_case_command(db, "sync", "--log", log_path, "--rpc-url", matrix.RPC)
                 run_case_command(db, "reinspect", "--rpc-url", matrix.RPC, "--once")
-                run_case_command(db, "deliver", "--discord", "--once")
-                with sqlite3.connect(db) as connection:
-                    delivered = connection.execute(
-                        "SELECT COUNT(*) FROM discord_alert_delivery WHERE delivered_unix_ns IS NOT NULL").fetchone()[0]
-                if delivered != 1:
-                    raise RuntimeError("initial Discord alert was not delivered")
+                wait_for_initial_alert(
+                    db, matrix.rpc("getGenesisHash"), event["case_id"],
+                    event["evidence"]["signature"],
+                    lambda: run_case_command(db, "deliver", "--discord", "--once"),
+                )
                 say("[4] Discord 1차 경보 전송 확인: 변경 제안 취소")
                 after = mint_state()
                 if before["hash"] != after["hash"]:

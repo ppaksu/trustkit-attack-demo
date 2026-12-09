@@ -11,12 +11,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import sqlite3
 import ssl
 import subprocess
 import sys
 import time
 from urllib import request
+
+from demo_alerts import try_llm_followup, wait_for_initial_alert
 
 
 DEMO = Path(__file__).resolve().parent
@@ -278,20 +279,23 @@ def main(mode):
                 say("\n[3] Guardian: 승인되지 않은 제안 자동 취소")
                 case_command(db, "sync", "--log", log_path, "--rpc-url", RPC)
                 case_command(db, "reinspect", "--rpc-url", RPC, "--once")
-                case_command(db, "deliver", "--discord", "--once")
-                with sqlite3.connect(db) as connection:
-                    delivered = connection.execute(
-                        "SELECT COUNT(*) FROM discord_alert_delivery WHERE delivered_unix_ns IS NOT NULL").fetchone()[0]
-                if delivered != 1:
-                    raise RuntimeError("initial Discord alert was not delivered")
+                wait_for_initial_alert(
+                    db, GENESIS, event["case_id"], event["evidence"]["signature"],
+                    lambda: case_command(db, "deliver", "--discord", "--once"),
+                )
                 say("[4] Discord 1차 방어 알림 전송")
-                routed = llm_route(db, event["case_id"], live=True)
-                if routed.get("llm_status") != "schema_validated" or not routed.get("discord_delivered"):
-                    raise RuntimeError("LLM follow-up or Discord delivery failed")
-                report["llm"] = {"status": routed["llm_status"],
-                                 "impact": routed["verdict"]["impact_assessment"],
-                                 "discord_delivered": True}
-                say(f"[5] Discord 2차 LLM 사후 분석 전송: 잠재 영향 {report['llm']['impact']}")
+                followup = try_llm_followup(
+                    lambda: llm_route(db, event["case_id"], live=False),
+                    lambda: llm_route(db, event["case_id"], live=True),
+                )
+                report["llm"] = {"status": followup["status"],
+                                 "discord_delivered": followup["status"] == "delivered"}
+                if followup["status"] == "delivered":
+                    impact = followup["result"]["verdict"]["impact_assessment"]
+                    report["llm"]["impact"] = impact
+                    say(f"[5] Discord 2차 LLM 사후 분석 전송: 잠재 영향 {impact}")
+                else:
+                    say("[5] LLM 사후 분석 보류 · 온체인 방어 결과에는 영향 없음")
                 after = state()
                 show_state("[6] 공격 이후 온체인 설정", after)
                 if before["sha256"] != after["sha256"] or after["withdraw_cap"] != before["withdraw_cap"]:

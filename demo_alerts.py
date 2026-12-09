@@ -5,13 +5,18 @@ give that retry loop time to run instead of treating the first `--once` as final
 """
 
 import sqlite3
+import subprocess
 import time
 
 
 def wait_for_initial_alert(db, genesis, case_id, signature, deliver_once, timeout=90):
     deadline = time.monotonic() + timeout
+    transport_error = None
     while True:
-        deliver_once()
+        try:
+            deliver_once()
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+            transport_error = type(error).__name__
         with sqlite3.connect(db) as connection:
             row = connection.execute(
                 """SELECT delivered_unix_ns, next_attempt_unix_ns, last_error
@@ -23,7 +28,7 @@ def wait_for_initial_alert(db, genesis, case_id, signature, deliver_once, timeou
             return
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            reason = row[2] if row and row[2] else "no delivery receipt"
+            reason = row[2] if row and row[2] else transport_error or "no delivery receipt"
             raise RuntimeError(f"initial Discord alert not confirmed: {reason}")
         retry_at = row[1] if row else 0
         wait = max(0.5, min(3.0, (retry_at - time.time_ns()) / 1e9))
@@ -36,7 +41,7 @@ def try_llm_followup(dry_route, live_route, readiness_timeout=120, attempts=3):
     while True:
         try:
             ready = dry_route()
-        except (OSError, ValueError, RuntimeError):
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
             ready = {"route": "defer", "reason": "review RPC unavailable"}
         if ready.get("route") == "review":
             break
@@ -50,7 +55,7 @@ def try_llm_followup(dry_route, live_route, readiness_timeout=120, attempts=3):
     for attempt in range(attempts):
         try:
             result = live_route()
-        except (OSError, ValueError, RuntimeError) as error:
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
             return {"status": "unavailable", "reason": type(error).__name__}
         if result.get("llm_status") == "schema_validated" and result.get("discord_delivered"):
             return {"status": "delivered", "result": result}

@@ -1,4 +1,5 @@
 import sqlite3
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -58,6 +59,13 @@ class DemoAlertTests(unittest.TestCase):
     def test_llm_failure_never_changes_defense_result(self):
         result = try_llm_followup(lambda: {"route": "review"},
                                   lambda: (_ for _ in ()).throw(RuntimeError("API unavailable")))
+        self.assertEqual(result["status"], "unavailable")
+
+    def test_llm_timeout_is_optional(self):
+        result = try_llm_followup(
+            lambda: {"route": "review"},
+            lambda: (_ for _ in ()).throw(subprocess.TimeoutExpired("llm", 10)),
+        )
         self.assertEqual(result["status"], "unavailable")
 
 
